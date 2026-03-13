@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>App Francese All-in-One</title>
+    <style>
+        :root { --blue: #3498db; --green: #27ae60; --dark: #121212; --card: #1e1e1e; }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--dark); color: white; margin: 0; padding: 15px; overflow-x: hidden; }
+        .card { background: var(--card); padding: 25px; border-radius: 20px; max-width: 500px; margin: auto; border: 1px solid #333; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+        h2 { color: var(--blue); margin-bottom: 20px; }
+        input[type="text"] { width: 100%; padding: 15px; border-radius: 12px; border: 2px solid #444; background: #222; color: white; font-size: 16px; box-sizing: border-box; margin: 10px 0; outline: none; }
+        .search-bar { border-color: var(--blue) !important; margin-bottom: 20px !important; }
+        .btn { display: block; width: 100%; padding: 16px; margin: 8px 0; border: none; border-radius: 12px; font-weight: bold; cursor: pointer; color: white; transition: 0.2s; font-size: 15px; }
+        .btn-lvl { background: #2c3e50; }
+        .btn-topic { background: var(--blue); text-align: left; padding-left: 20px; }
+        .btn-mode { background: #8e44ad; }
+        .btn-check { background: var(--green); margin-top: 15px; }
+        .hidden { display: none !important; }
+        .q-box { background: #2a2a2a; padding: 20px; border-radius: 15px; margin: 15px 0; font-size: 18px; border-left: 5px solid var(--blue); line-height: 1.5; }
+        #feed { font-weight: bold; margin: 15px 0; font-size: 18px; }
+        .scroll-area { max-height: 400px; overflow-y: auto; padding-right: 5px; }
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <div id="p1">
+        <h2>🇫🇷 Scegli Livello</h2>
+        <button class="btn btn-lvl" onclick="setL('A1/A2')">Livello A1 / A2</button>
+        <button class="btn btn-lvl" onclick="setL('B1/B2')">Livello B1 / B2</button>
+        <button class="btn btn-lvl" onclick="setL('C1/C2')">Livello C1 / C2</button>
+    </div>
+
+    <div id="p2" class="hidden">
+        <h2 id="lvl-display"></h2>
+        <input type="text" id="search" class="search-bar" placeholder="Cerca argomento..." oninput="filterTopics()">
+        <div id="topics-list" class="scroll-area"></div>
+        <button class="btn" style="background:#555" onclick="go(1)">Indietro</button>
+    </div>
+
+    <div id="p3" class="hidden">
+        <h2>Scegli Modalità</h2>
+        <button class="btn btn-mode" onclick="setMode('trad')">Traduzione (ITA -> FRA)</button>
+        <button class="btn btn-mode" onclick="setMode('comp')">Completamento (Fill-in)</button>
+        <button class="btn" style="background:#555" onclick="go(2)">Indietro</button>
+    </div>
+
+    <div id="p4" class="hidden">
+        <div id="prog-text" style="font-size:14px; color:#888">Domanda <span id="q-idx">1</span>/15</div>
+        <div id="q-text" class="q-box"></div>
+        <input type="text" id="ans" placeholder="Scrivi qui..." autocomplete="off" spellcheck="false">
+        <div id="feed"></div>
+        <button id="btn-c" class="btn btn-check" onclick="check()">Controlla</button>
+        <button id="btn-n" class="btn btn-mode hidden" onclick="renderQ()">Prossima</button>
+        <button class="btn" style="background:#555" onclick="go(2)">Esci</button>
+    </div>
+</div>
+
+<script>
+    let curL, curT, curM, session = [], idx = 0;
+
+    const db = {
+        'A1/A2': {
+            'Avverbi base': [{q: "Lentamente", c: "Il marche (lentement)", a: "lentement"}, {q: "Veramente", c: "C'est (vraiment) beau", a: "vraiment"}],
+            'Emozioni': [{q: "Felice (m)", c: "Je suis (heureux)", a: "heureux"}],
+            'Indicateurs de temps': [{q: "Oggi", c: "(Aujourd'hui) je reste ici", a: "aujourd'hui"}],
+            'Pronoms interrogatifs': [{q: "Chi?", c: "(Chi) es-tu?", a: "qui"}]
+        },
+        'B1/B2': {
+            'Avverbi complessi': [{q: "Frequentemente", c: "Il vient (fréquemment)", a: "fréquemment"}, {q: "Pesantemente", c: "Il dort (pesamment)", a: "pesamment"}],
+            'Subjonctif présent': [{q: "Bisogna che io vada", c: "Il faut que je (aller)", a: "aille"}],
+            'Futur dans le passé': [{q: "Sapevo che saresti venuto", c: "Je savais que tu (venir)", a: "viendrais"}],
+            'La voix passive': [{q: "La mela è mangiata", c: "La pomme (è mangiata) par lui", a: "est mangée"}],
+            'Expression de la conséquence': [{q: "Quindi / Dunque", c: "Il pleut, (donc) je reste", a: "donc"}],
+            'Verbes irréguliers Subj': [{q: "Che io faccia", c: "Il faut que je (faire)", a: "fasse"}]
+        },
+        'C1/C2': {
+            'Subjonctif passé': [{q: "Dubito che abbia finito", c: "Je doute qu'il (finir - passé)", a: "ait fini"}],
+            'Pronoms relatifs composés': [{q: "Con cui", c: "L'homme avec (lequel)", a: "lequel"}],
+            'Gérondif': [{q: "Mangiando", c: "(Mangiando) on apprend", a: "en mangeant"}],
+            'Hypothèse': [{q: "Se avessi saputo", c: "Si j'avais su, je (essere - cond) venu", a: "serais"}],
+            'Connecteurs logiques': [{q: "Tuttavia", c: "(Tuttavia), il est parti", a: "pourtant"}]
+        }
+    };
+
+    function go(n) {
+        document.querySelectorAll('.card > div').forEach(d => d.classList.add('hidden'));
+        document.getElementById('p'+n).classList.remove('hidden');
+    }
+
+    function setL(l) {
+        curL = l;
+        document.getElementById('lvl-display').innerText = "Livello " + l;
+        filterTopics();
+        go(2);
+    }
+
+    function filterTopics() {
+        const s = document.getElementById('search').value.toLowerCase();
+        const list = document.getElementById('topics-list');
+        list.innerHTML = "";
+        const topics = Object.keys(db[curL]);
+        topics.forEach(t => {
+            if(t.toLowerCase().includes(s)) {
+                let b = document.createElement('button');
+                b.className = "btn btn-topic";
+                b.innerText = "📙 " + t;
+                b.onclick = () => { curT = t; go(3); };
+                list.appendChild(b);
+            }
+        });
+    }
+
+    function setMode(m) {
+        curM = m;
+        idx = 0;
+        const pool = db[curL][curT];
+        // Estrae 15 casuali (o il massimo disponibile)
+        session = pool.sort(() => 0.5 - Math.random()).slice(0, 15);
+        renderQ();
+        go(4);
+    }
+
+    function renderQ() {
+        if(idx >= session.length) { alert("Esercizio Terminato!"); go(2); return; }
+        const item = session[idx];
+        document.getElementById('q-idx').innerText = idx + 1;
+        document.getElementById('q-text').innerHTML = curM === 'trad' ? "Traduci: <b>" + item.q + "</b>" : "Completa: <br><i>" + item.c + "</i>";
+        document.getElementById('ans').value = "";
+        document.getElementById('feed').innerText = "";
+        document.getElementById('btn-n').classList.add('hidden');
+        document.getElementById('btn-c').classList.remove('hidden');
+    }
+
+    function check() {
+        const user = document.getElementById('ans').value.toLowerCase().trim();
+        const correct = session[idx].a.toLowerCase();
+        const f = document.getElementById('feed');
+        f.classList.remove('hidden');
+        if(user === correct) {
+            f.innerText = "✅ Bravissimo!";
+            f.style.color = var(--green);
+        } else {
+            f.innerText = "❌ Errore! Era: " + session[idx].a;
+            f.style.color = "#ff5e5e";
+        }
+        document.getElementById('btn-c').classList.add('hidden');
+        document.getElementById('btn-n').classList.remove('hidden');
+        idx++;
+    }
+</script>
+</body>
+</html>
